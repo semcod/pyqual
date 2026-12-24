@@ -1,0 +1,18 @@
+{
+  "ticket": "ticket-074",
+  "summary": "Track the dependency lock",
+  "allowedPaths": [
+    "conftest.py",
+    "pyproject.toml",
+    "uv.lock",
+    "project/ticket-074/**"
+  ],
+  "forbiddenPaths": [
+    ".env",
+    "pyqual/**",
+    "tests/**",
+    ".github/workflows/**"
+  ],
+  "authorization": "SESSION_EXECUTION_AUTHORIZATION",
+  "outcome": "The tests run with reviewed package versions and never write to GitHub; no runtime behavior change."
+}
