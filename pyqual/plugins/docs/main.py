@@ -15,6 +15,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from pyqual.artifacts import read_artifact, records
 from pyqual.plugins import MetricCollector, PluginMetadata, PluginRegistry
 
 
@@ -42,10 +43,10 @@ stages:
       python3 -c "from pyqual.plugins.docs import check_readme; import json; r=check_readme(); json.dump(r, open('.pyqual/docs_readme.json','w'))"
       
       # Check docstring coverage
-      interrogate pyqual --generate-badge .pyqual/docstring_badge.svg -v --format json > .pyqual/docstring_coverage.json 2>&1 || true
+      interrogate pyqual --generate-badge .pyqual/docstring_badge.svg -v --format json > .pyqual/docstring_coverage.json || true
       
       # Check links
-      lychee README.md --format json -o .pyqual/links.json || echo '[]' > .pyqual/links.json
+      lychee README.md --format json -o .pyqual/links.json || true
 """,
     )
 
@@ -127,63 +128,37 @@ stages:
         self, workdir: Path, result: dict[str, float]
     ) -> None:
         """Extract docstring coverage metrics."""
-        coverage_path = workdir / ".pyqual" / "docstring_coverage.json"
-        if not coverage_path.exists():
-            result["docs_docstring_coverage"] = 0.0
-            result["docs_missing_docstrings"] = 0.0
+        data = read_artifact(workdir, "docstring_coverage.json")
+        if not isinstance(data, dict):
             return
-
-        try:
-            data = json.loads(coverage_path.read_text())
-
-            # Try different interrogate output formats
-            if isinstance(data, dict):
-                coverage = data.get("coverage", data.get("percent_coverage", 0))
-                if isinstance(coverage, (int, float)):
-                    result["docs_docstring_coverage"] = float(coverage)
-                else:
-                    # Try to parse from summary
-                    summary = data.get("summary", {})
-                    coverage = summary.get("percent_covered", 0)
-                    result["docs_docstring_coverage"] = float(coverage)
-
-                missing = data.get("missing", data.get("num_missing", 0))
-                result["docs_missing_docstrings"] = float(missing)
-            else:
-                result["docs_docstring_coverage"] = 0.0
-                result["docs_missing_docstrings"] = 0.0
-        except (json.JSONDecodeError, TypeError):
-            result["docs_docstring_coverage"] = 0.0
-            result["docs_missing_docstrings"] = 0.0
+        summary = data.get("summary")
+        coverage = data.get("coverage", data.get("percent_coverage"))
+        if not isinstance(coverage, (int, float)) and isinstance(summary, dict):
+            coverage = summary.get("percent_covered")
+        if isinstance(coverage, (int, float)):
+            result["docs_docstring_coverage"] = float(coverage)
+        missing = data.get("missing", data.get("num_missing"))
+        if isinstance(missing, (int, float)):
+            result["docs_missing_docstrings"] = float(missing)
 
     def _collect_link_metrics(self, workdir: Path, result: dict[str, float]) -> None:
         """Extract link checking metrics."""
-        links_path = workdir / ".pyqual" / "links.json"
-        if not links_path.exists():
-            result["docs_broken_links"] = 0.0
-            result["docs_total_links"] = 0.0
-            return
-
-        try:
-            data = json.loads(links_path.read_text())
-
-            if isinstance(data, list):
-                # lychee format
-                broken = len([l for l in data if l.get("status") != "ok"])
-                total = len(data)
-            elif isinstance(data, dict):
-                # Alternative format
-                broken = len(data.get("fail_map", {}))
-                total = len(data.get("success_map", {})) + broken
-            else:
-                broken = 0
-                total = 0
-
-            result["docs_broken_links"] = float(broken)
-            result["docs_total_links"] = float(total)
-        except (json.JSONDecodeError, TypeError):
-            result["docs_broken_links"] = 0.0
-            result["docs_total_links"] = 0.0
+        data = read_artifact(workdir, "links.json")
+        if isinstance(data, dict):
+            # lychee has renamed its maps, so accept both names.
+            failed = data.get("error_map", data.get("fail_map"))
+            if not isinstance(failed, dict):
+                return
+            broken = len(failed)
+            total = len(data.get("success_map") or {}) + broken
+        else:
+            links = records(data)
+            if links is None:
+                return
+            broken = sum(1 for link in links if link.get("status") != "ok")
+            total = len(links)
+        result["docs_broken_links"] = float(broken)
+        result["docs_total_links"] = float(total)
 
     def _collect_changelog_metrics(
         self, workdir: Path, result: dict[str, float]
@@ -216,8 +191,7 @@ stages:
         for changelog_path in changelog_paths:
             if changelog_path.exists():
                 result["docs_changelog_exists"] = 1.0
-                # Can't determine days without git, set placeholder
-                result["docs_changelog_days"] = 0.0  # Assume up to date if exists
+                # docs_changelog_days cannot be determined without git.
 
                 # Count version entries
                 try:

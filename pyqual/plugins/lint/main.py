@@ -5,10 +5,16 @@ Collects metrics from ruff, pylint, flake8 JSON outputs.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
+from pyqual.artifacts import (
+    count_where,
+    flake8_violations,
+    mypy_errors,
+    read_artifact,
+    records,
+)
 from pyqual.plugins import MetricCollector, PluginMetadata, PluginRegistry
 
 
@@ -31,10 +37,10 @@ metrics:
 
 stages:
   - name: ruff_lint
-    run: ruff check pyqual tests --output-format=json > .pyqual/ruff.json || echo '[]' > .pyqual/ruff.json
+    run: ruff check pyqual tests --output-format=json > .pyqual/ruff.json || true
   
   - name: mypy_types
-    run: mypy pyqual --ignore-missing-imports --output=json > .pyqual/mypy.json || echo '[]' > .pyqual/mypy.json
+    run: mypy pyqual --ignore-missing-imports --output=json > .pyqual/mypy.json && echo '[]' > .pyqual/mypy.json
 """,
     )
 
@@ -51,115 +57,55 @@ stages:
 
     def _collect_ruff(self, workdir: Path, result: dict[str, float]) -> None:
         """Extract ruff linter metrics."""
-        p = workdir / ".pyqual" / "ruff.json"
-        if not p.exists():
-            result["ruff_errors"] = 0.0
+        found = records(read_artifact(workdir, "ruff.json"), "violations", "messages")
+        if found is None:
             return
-
-        try:
-            data = json.loads(p.read_text())
-            if isinstance(data, list):
-                errors = len(data)
-                fatal = sum(
-                    1
-                    for e in data
-                    if e.get("severity") == "fatal"
-                    or str(e.get("code", "")).startswith("E")
-                )
-                warning = sum(
-                    1
-                    for e in data
-                    if e.get("severity") == "warning"
-                    or str(e.get("code", "")).startswith("W")
-                )
-                result["ruff_errors"] = float(errors)
-                result["ruff_fatal"] = float(fatal)
-                result["ruff_warnings"] = float(warning)
-            elif isinstance(data, dict):
-                errors = len(data.get("violations", data.get("messages", [])))
-                result["ruff_errors"] = float(errors)
-        except (json.JSONDecodeError, TypeError):
-            result["ruff_errors"] = 0.0
+        result["ruff_errors"] = float(len(found))
+        result["ruff_fatal"] = _count_codes(found, "E", severity="fatal")
+        result["ruff_warnings"] = _count_codes(found, "W", severity="warning")
 
     def _collect_mypy(self, workdir: Path, result: dict[str, float]) -> None:
         """Extract mypy type error count."""
-        p = workdir / ".pyqual" / "mypy.json"
-        if not p.exists():
-            result["mypy_errors"] = 0.0
-            return
-
-        try:
-            data = json.loads(p.read_text())
-            if isinstance(data, list):
-                errors = len(data)
-            elif isinstance(data, dict):
-                errors = len(data.get("errors", data.get("messages", [])))
-            else:
-                errors = 0
-            result["mypy_errors"] = float(errors)
-        except (json.JSONDecodeError, TypeError):
-            result["mypy_errors"] = 0.0
+        errors = mypy_errors(read_artifact(workdir, "mypy.json"))
+        if errors is not None:
+            result["mypy_errors"] = errors
 
     def _collect_pylint(self, workdir: Path, result: dict[str, float]) -> None:
         """Extract pylint score and error counts."""
-        p = workdir / ".pyqual" / "pylint.json"
-        if not p.exists():
-            return
-
-        try:
-            data = json.loads(p.read_text())
-        except (json.JSONDecodeError, TypeError):
-            return
-
-        if isinstance(data, list):
-            result["pylint_errors"] = float(len(data))
-            result["pylint_fatal"] = float(
-                sum(
-                    1
-                    for m in data
-                    if m.get("type") == "fatal"
-                    or str(m.get("symbol", "")).startswith("F")
-                )
-            )
-            result["pylint_warnings"] = float(
-                sum(
-                    1
-                    for m in data
-                    if m.get("type") == "warning"
-                    or str(m.get("symbol", "")).startswith("W")
-                )
-            )
-        elif isinstance(data, dict):
-            score = data.get("score") or data.get("rating")
-            if score is not None:
+        data = read_artifact(workdir, "pylint.json")
+        if isinstance(data, dict):
+            score = data.get("score", data.get("rating"))
+            if isinstance(score, (int, float)):
                 result["pylint_score"] = float(score)
-            messages = data.get("messages", [])
-            result["pylint_errors"] = float(len(messages))
+        found = records(data, "messages")
+        if found is None:
+            return
+        result["pylint_errors"] = float(len(found))
+        result["pylint_fatal"] = count_where(found, "type", "fatal")
+        result["pylint_warnings"] = count_where(found, "type", "warning")
 
     def _collect_flake8(self, workdir: Path, result: dict[str, float]) -> None:
         """Extract flake8 violation count."""
-        p = workdir / ".pyqual" / "flake8.json"
-        if not p.exists():
+        found = flake8_violations(read_artifact(workdir, "flake8.json"))
+        if found is None:
             return
+        result["flake8_violations"] = float(len(found))
+        result["flake8_errors"] = _count_codes(found, "E", "F")
+        result["flake8_warnings"] = _count_codes(found, "W")
 
-        try:
-            data = json.loads(p.read_text())
-            if isinstance(data, list):
-                violations = len(data)
-                errors = sum(
-                    1 for v in data if str(v.get("code", "")).startswith(("E", "F"))
-                )
-                warnings = sum(
-                    1 for v in data if str(v.get("code", "")).startswith(("W",))
-                )
-                result["flake8_violations"] = float(violations)
-                result["flake8_errors"] = float(errors)
-                result["flake8_warnings"] = float(warnings)
-            elif isinstance(data, dict):
-                violations = data.get("violations", data.get("messages", []))
-                result["flake8_violations"] = float(len(violations))
-        except (json.JSONDecodeError, TypeError):
-            pass
+
+def _count_codes(
+    found: list[dict[str, Any]], *prefixes: str, severity: str | None = None
+) -> float:
+    """Count findings by rule code prefix or by severity."""
+    return float(
+        sum(
+            1
+            for item in found
+            if str(item.get("code", "")).startswith(prefixes)
+            or (severity is not None and item.get("severity") == severity)
+        )
+    )
 
 
 def lint_summary(workdir: Path | None = None) -> dict[str, Any]:
@@ -175,10 +121,18 @@ def lint_summary(workdir: Path | None = None) -> dict[str, Any]:
         + metrics.get("mypy_errors", 0)
     )
 
+    tools = {
+        "ruff": "ruff_errors",
+        "pylint": "pylint_errors",
+        "flake8": "flake8_violations",
+        "mypy": "mypy_errors",
+    }
+    checked = [tool for tool, metric in tools.items() if metric in metrics]
+
     return {
         "success": True,
         "metrics": metrics,
         "total_errors": int(total_errors),
-        "is_clean": total_errors == 0,
-        "tools_checked": ["ruff", "pylint", "flake8", "mypy"],
+        "is_clean": bool(checked) and total_errors == 0,
+        "tools_checked": checked,
     }

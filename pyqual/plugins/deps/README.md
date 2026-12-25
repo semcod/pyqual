@@ -49,8 +49,8 @@ pipeline:
   stages:
     - name: deps_check
       run: |
-        pip list --outdated --format=json > .pyqual/outdated.json 2>&1 || echo '[]' > .pyqual/outdated.json
-        pipdeptree --json > .pyqual/deptree.json 2>&1 || echo '{}' > .pyqual/deptree.json
+        pip list --outdated --format=json > .pyqual/outdated.json || true
+        pipdeptree --json > .pyqual/deptree.json || true
         python3 -c "
           from pyqual.plugins.deps import check_requirements, deps_health_check
           import json

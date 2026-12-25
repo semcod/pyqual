@@ -63,7 +63,7 @@ pipeline:
       optional: true
 
     - name: docstring_coverage
-      run: interrogate pyqual --generate-badge .pyqual/docstring_badge.svg -v --format json > .pyqual/docstring_coverage.json 2>&1 || true
+      run: interrogate pyqual --generate-badge .pyqual/docstring_badge.svg -v --format json > .pyqual/docstring_coverage.json || true
       when: first_iteration
       optional: true
 

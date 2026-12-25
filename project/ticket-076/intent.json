@@ -1,0 +1,22 @@
+{
+  "ticket": "ticket-076",
+  "summary": "Fail gates of scanners that delivered no result",
+  "allowedPaths": [
+    "pyqual/**",
+    "tests/**",
+    "docs/**",
+    "examples/**",
+    "README.md",
+    "CHANGELOG.md",
+    "pyqual.yaml",
+    ".github/workflows/pyqual.yml",
+    "project/ticket-076/**"
+  ],
+  "forbiddenPaths": [
+    ".env",
+    "pyproject.toml",
+    "uv.lock"
+  ],
+  "authorization": "SESSION_EXECUTION_AUTHORIZATION",
+  "outcome": "A gate passes only on a result that a tool really delivered."
+}

@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from pyqual.artifacts import read_artifact
 from pyqual.plugins import MetricCollector, PluginMetadata, PluginRegistry
 
 
@@ -37,16 +38,16 @@ metrics:
 
 stages:
   - name: radon_mi
-    run: radon mi pyqual -s -j > .pyqual/radon.json || echo '{}' > .pyqual/radon.json
+    run: radon mi pyqual -s -j > .pyqual/radon.json || true
   
   - name: vulture_dead
-    run: vulture pyqual --json > .pyqual/vulture.json || echo '[]' > .pyqual/vulture.json
+    run: vulture pyqual --json > .pyqual/vulture.json || true
   
   - name: pyroma_check
-    run: pyroma . -n > .pyqual/pyroma.json || echo '{"score": 0}' > .pyqual/pyroma.json
+    run: pyroma . -n > .pyqual/pyroma.json || true
   
   - name: interrogate_docs
-    run: interrogate pyqual --json > .pyqual/interrogate.json || echo '{"coverage": 0}' > .pyqual/interrogate.json
+    run: interrogate pyqual --json > .pyqual/interrogate.json || true
 """,
     )
 
@@ -92,17 +93,9 @@ stages:
 
     def _collect_vulture(self, workdir: Path, result: dict[str, float]) -> None:
         """Extract dead code count from vulture JSON."""
-        p = workdir / ".pyqual" / "vulture.json"
-        if not p.exists():
-            result["unused_count"] = 0.0
-            return
-
-        try:
-            data = json.loads(p.read_text())
-            if isinstance(data, list):
-                result["unused_count"] = float(len(data))
-        except (json.JSONDecodeError, TypeError):
-            result["unused_count"] = 0.0
+        data = read_artifact(workdir, "vulture.json")
+        if isinstance(data, list):
+            result["unused_count"] = float(len(data))
 
     def _collect_pyroma(self, workdir: Path, result: dict[str, float]) -> None:
         """Extract packaging quality score from pyroma JSON."""
@@ -162,6 +155,6 @@ def code_health_summary(workdir: Path | None = None) -> dict[str, Any]:
         "success": True,
         "metrics": metrics,
         "issues_found": issues,
-        "is_healthy": issues == 0,
+        "is_healthy": bool(metrics) and issues == 0,
         "tools_checked": ["radon", "vulture", "pyroma", "interrogate"],
     }

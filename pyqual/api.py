@@ -354,8 +354,9 @@ def format_result_summary(result: PipelineResult) -> str:
             lines.append("  Gates:")
             for gate in iteration.gates:
                 status = "✓" if gate.passed else "✗"
+                value = "no data" if gate.value is None else gate.value
                 lines.append(
-                    f"    {status} {gate.metric}: {gate.value} {gate.operator} {gate.threshold}"
+                    f"    {status} {gate.metric}: {value} {gate.operator} {gate.threshold}"
                 )
         lines.append("")
 

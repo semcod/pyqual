@@ -245,8 +245,7 @@ PROFILES: dict[str, PipelineProfile] = {
         ],
         metrics={
             "cc_max": DEFAULT_CC_MAX,
-            "vuln_high_max": 0,
-            "vuln_critical_max": 0,
+            "vuln_count_max": 0,
         },
         loop={"max_iterations": 3, "on_fail": "report"},
         env={"LLM_MODEL": "openrouter/qwen/qwen3-coder-next"},

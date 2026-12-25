@@ -23,7 +23,7 @@ class GateResult:
         symbol = "✅" if self.passed else "❌"
         op_str = {"le": "≤", "ge": "≥", "lt": "<", "gt": ">", "eq": "="}
         op = op_str.get(self.operator, self.operator)
-        val = f"{self.value:.1f}" if self.value is not None else "N/A"
+        val = f"{self.value:.1f}" if self.value is not None else "no data"
         return f"{symbol} {self.metric}: {val} {op} {self.threshold}"
 
 

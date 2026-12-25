@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Gates can turn red after this update.** A gate whose tool did not run, or whose result
+  cannot be read, is now `no data` and fails. Until now ruff, mypy, bandit, pip-audit,
+  detect-secrets, safety, vulture, docker, dependency and link checks counted as 0
+  findings and passed.
+- Read the JSON Lines of `mypy --output=json`, the `dependencies` of `pip-audit`
+  (`.pyqual/vulns.json`), `flake8-json` and trufflehog.
+- Add `vuln_count`. pip-audit reports no severity, so `vuln_critical`, `vuln_high` and
+  `vuln_medium` are `no data` as soon as a vulnerability without a severity is found.
+- Delete the old result file before a built-in tool runs, so that a failed run is not
+  judged by the previous result.
 - Fix wheel package discovery so the `pyqual` console entry point includes its
   CLI, validation, plugin, bulk and other runtime subpackages, without shipping
   source backup files or local analysis/history artifacts.

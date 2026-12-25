@@ -160,7 +160,22 @@ stages:
     run: pip-audit --format=json --output=.pyqual/vulns.json 2>/dev/null || true
 ```
 
-**Metrics extracted:** `vuln_critical`, `vuln_high`, `vuln_medium`, `vuln_total`
+**Metrics extracted:** `vuln_count`, and `vuln_critical`, `vuln_high`, `vuln_medium` when
+every vulnerability has a severity. pip-audit does not report one, so use `vuln_count_max`.
+
+## mypy → Type Errors
+
+```yaml
+stages:
+  - name: mypy
+    tool: mypy
+```
+
+**Metrics extracted:** `mypy_errors`
+
+With your own `run:` command, write `[]` after a run without errors
+(`mypy --output=json . > .pyqual/mypy.json && echo '[]' > .pyqual/mypy.json`): mypy prints
+nothing then, and an empty file means that the tool failed.
 
 ## llx MCP → AI-Powered Fixes
 
@@ -235,7 +250,7 @@ Or use the plugin system (see [Plugin API](api.md#plugin-api) and [examples/cust
 | bandit | `.pyqual/bandit.json` | `bandit_high`, `bandit_medium`, `bandit_low` | Yes |
 | radon | `.pyqual/radon.json` | `maintainability_index`, `radon_cc` | Yes |
 | interrogate | `.pyqual/interrogate.json` | `docstring_coverage`, `docstring_missing` | Yes |
-| pip-audit | `.pyqual/vulns.json` | `vuln_critical`, `vuln_high`, `vuln_total` | Yes |
+| pip-audit | `.pyqual/vulns.json` | `vuln_count`, `vuln_critical`, `vuln_high` | Yes |
 | planfile | `.planfile/` | Ticket management (TODO.md, GitHub) | Yes |
 | llx MCP | `.pyqual/llx_mcp.json` | AI fix/refactor results | Yes |
 | llx fix | (code changes) | Applies fixes from TODO.md | Yes |

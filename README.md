@@ -530,7 +530,7 @@ pyqual automatically collects from `.toon` files and `.pyqual/` artifacts:
 | | `.pyqual/mem.json` | `mem_usage`, `cpu_time` |
 | **Security** | `.pyqual/bandit.json` | `bandit_high`, `bandit_medium`, `bandit_low` |
 | | `.pyqual/secrets.json` | `secrets_severity`, `secrets_count` |
-| | `.pyqual/vulns.json` | `vuln_critical`, `vuln_count` |
+| | `.pyqual/vulns.json` | `vuln_count`, `vuln_critical`, `vuln_high`, `vuln_medium` |
 | | `.pyqual/sbom.json` | `sbom_compliance`, `license_blacklist` |
 | **Project health** | `.pyqual/vulture.json` | `unused_count` |
 | | `.pyqual/pyroma.json` | `pyroma_score` |

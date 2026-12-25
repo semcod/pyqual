@@ -31,8 +31,8 @@ class TestDepsCollector:
         collector = DepsCollector()
         metrics = collector.collect(tmp_path)
 
-        assert metrics["deps_outdated_count"] == 0.0
-        assert metrics["deps_direct_count"] == 0.0
+        assert "deps_outdated_count" not in metrics
+        assert "deps_direct_count" not in metrics
 
     def test_collect_outdated_results(self, tmp_path: Path):
         """Test parsing outdated packages JSON."""

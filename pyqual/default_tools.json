@@ -16,7 +16,7 @@
   },
   "mypy": {
     "binary": "mypy",
-    "command": "mypy --output=json {workdir}",
+    "command": "sh -c 'mypy --output=json \"$@\" > .pyqual/mypy.json && echo \"[]\" > .pyqual/mypy.json' mypy {workdir}",
     "output": ".pyqual/mypy.json"
   },
   "interrogate": {
@@ -32,12 +32,12 @@
   "bandit": {
     "binary": "bandit",
     "command": "bandit -r {workdir} -f json -o .pyqual/bandit.json",
-    "output": ""
+    "output": ".pyqual/bandit.json"
   },
   "pip-audit": {
     "binary": "pip-audit",
     "command": "pip-audit --format=json --output=.pyqual/vulns.json",
-    "output": ""
+    "output": ".pyqual/vulns.json"
   },
   "detect-secrets": {
     "binary": "detect-secrets",
@@ -53,7 +53,7 @@
   "gitleaks": {
     "binary": "gitleaks",
     "command": "gitleaks detect --source {workdir} --report-format json --report-path .pyqual/secrets.json",
-    "output": ""
+    "output": ".pyqual/secrets.json"
   },
   "safety": {
     "binary": "safety",
@@ -129,7 +129,7 @@
   "cyclonedx": {
     "binary": "cyclonedx-py",
     "command": "cyclonedx-py -r -o .pyqual/sbom.json",
-    "output": ""
+    "output": ".pyqual/sbom.json"
   },
   "report": {
     "binary": "python3",

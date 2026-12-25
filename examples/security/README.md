@@ -28,8 +28,7 @@ pyqual run
 |--------|-------------|------|
 | `bandit_high` | High severity issues | ≤ 0 |
 | `bandit_medium` | Medium severity issues | ≤ 5 |
-| `vuln_critical` | Critical vulnerabilities | ≤ 0 |
-| `vuln_high` | High severity vulnerabilities | ≤ 0 |
+| `vuln_count` | Known vulnerabilities | ≤ 0 |
 | `secrets_found` | Leaked secrets count | ≤ 0 |
 | `secrets_count` | Alias for secrets_found | ≤ 0 |
 | `secrets_severity` | Max severity level (1-4) | ≤ 0 |
