@@ -49,8 +49,10 @@ class TestGitHubTask:
 class TestGitHubActionsReporter:
     """Test GitHubActionsReporter."""
 
-    def test_init_without_env(self):
+    def test_init_without_env(self, monkeypatch):
         """Test initialization without environment variables."""
+        monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+        monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
         reporter = GitHubActionsReporter()
         assert reporter.token is None
         assert reporter.repo is None

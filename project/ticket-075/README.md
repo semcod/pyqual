@@ -13,8 +13,10 @@ AC-01: No workflow of the three starts `pyqual run`, receives a model key or can
 AC-02: The tests and the gates run on Python 3.10, 3.11, 3.12 and 3.13.
 AC-03: Only gates that are measured in the run are shown. pyqual reports 0 for a tool
 that did not run, so ruff, secrets and vulnerability gates passed without a check.
-AC-04: `pyqual.yaml`, the package and the tests are unchanged. The previous
-`pyqual-enhanced.yml` stays available as a template in `examples/github-actions/`.
+AC-04: `pyqual.yaml` and the package are unchanged. The previous `pyqual-enhanced.yml`
+stays available as a template in `examples/github-actions/`.
+AC-05: `test_init_without_env` removes the GitHub variables that it expects to be
+absent, so it also passes inside GitHub Actions.
 
 Complexity and vallm values come from the analysis files committed in `project/`, so
 they are as old as those files.

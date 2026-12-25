@@ -8,12 +8,12 @@
     "examples/github-actions/pyqual-enhanced.yml",
     "docs/ci-dashboard-integration.md",
     "dashboard/README.md",
+    "tests/test_github_actions.py",
     "project/ticket-075/**"
   ],
   "forbiddenPaths": [
     ".env",
     "pyqual/**",
-    "tests/**",
     "pyproject.toml",
     "uv.lock",
     "pyqual.yaml"
