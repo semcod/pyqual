@@ -8,9 +8,7 @@ pipeline:
     bandit_low_max: 10
 
     # Vulnerability gates
-    vuln_critical_max: 0
-    vuln_high_max: 0
-    vuln_medium_max: 5
+    vuln_count_max: 0    # pip-audit reports no severity
 
     # Secrets gates
     secrets_found_max: 0

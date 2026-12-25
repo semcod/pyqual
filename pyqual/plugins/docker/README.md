@@ -52,7 +52,7 @@ pipeline:
 
   stages:
     - name: dockerfile_lint
-      run: hadolint Dockerfile --format json > .pyqual/hadolint.json 2>&1 || true
+      run: hadolint Dockerfile --format json > .pyqual/hadolint.json || true
       when: always
       optional: true
 

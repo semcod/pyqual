@@ -35,13 +35,20 @@ def gates(
 
     for r in results:
         icon = "✅" if r.passed else "❌"
-        val = f"{r.value:.1f}" if r.value is not None else "N/A"
+        val = f"{r.value:.1f}" if r.value is not None else "no data"
         op = {"le": "≤", "ge": "≥", "lt": "<", "gt": ">", "eq": "="}.get(
             r.operator, "?"
         )
         table.add_row(icon, r.metric, val, f"{op} {r.threshold}")
 
     console.print(table)
+
+    missing = [r.metric for r in results if r.value is None]
+    if missing:
+        console.print(
+            f"[yellow]No data for {', '.join(missing)}: the tool did not run "
+            "or its result could not be read.[/yellow]"
+        )
 
     passed = all(r.passed for r in results)
     if passed:

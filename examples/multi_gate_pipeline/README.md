@@ -42,8 +42,7 @@ This example demonstrates a production-grade pyqual pipeline that:
 |--------|------|------|
 | `bandit_high` | ≤ 0 | bandit |
 | `bandit_medium` | ≤ 3 | bandit |
-| `vuln_critical` | ≤ 0 | pip-audit |
-| `vuln_high` | ≤ 0 | pip-audit |
+| `vuln_count` | ≤ 0 | pip-audit |
 | `secrets_found` | ≤ 0 | trufflehog/gitleaks |
 
 ### AI Validation

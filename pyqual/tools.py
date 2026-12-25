@@ -72,6 +72,8 @@ class ToolPreset:
         """Return the full shell command string with output capture."""
         cmd = self.command.replace("{workdir}", workdir_token)
         if self.output:
+            if self.output in cmd:
+                return cmd  # the command names its result file itself
             if " -o " in cmd or " --output " in cmd or " --output=" in cmd:
                 return cmd
             return f"{cmd} > {self.output}"

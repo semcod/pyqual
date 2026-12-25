@@ -403,6 +403,16 @@ class Pipeline:
         if self.on_stage_error:
             self._notify_stage_error(stage, result, is_fix_stage)
 
+    def _remove_old_result(self, stage: StageConfig) -> None:
+        """Delete the tool's result of an earlier run.
+
+        A scanner that fails before it writes (pip-audit without network) would
+        otherwise be judged by its previous result.
+        """
+        preset = get_preset(stage.tool) if stage.tool else None
+        if preset and preset.output.startswith(".pyqual/"):
+            (self.workdir / preset.output).unlink(missing_ok=True)
+
     def _execute_stage(self, stage: StageConfig, dry_run: bool) -> StageResult:
         """Execute a single stage command."""
         command, allow_failure, skip = self._resolve_stage_command_and_policy(stage)
@@ -421,6 +431,7 @@ class Pipeline:
         if self.on_stage_start:
             self.on_stage_start(stage.name)
 
+        self._remove_old_result(stage)
         is_fix_stage = self._is_fix_stage(stage)
         env = {**os.environ, **self._resolve_env()}
         start = time.monotonic()

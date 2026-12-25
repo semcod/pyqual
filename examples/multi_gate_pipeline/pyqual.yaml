@@ -23,8 +23,7 @@ pipeline:
     # --- Security ---
     bandit_high_max: 0
     bandit_medium_max: 3
-    vuln_critical_max: 0
-    vuln_high_max: 0
+    vuln_count_max: 0
     secrets_found_max: 0
 
     # --- AI validation ---

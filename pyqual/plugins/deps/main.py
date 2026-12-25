@@ -14,6 +14,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from pyqual.artifacts import read_artifact, records
 from pyqual.plugins import MetricCollector, PluginMetadata, PluginRegistry
 
 
@@ -45,8 +46,8 @@ metrics:
 stages:
   - name: deps_check
     run: |
-      pip list --outdated --format=json > .pyqual/outdated.json 2>&1 || echo '[]' > .pyqual/outdated.json
-      pipdeptree --json > .pyqual/deptree.json 2>&1 || echo '{}' > .pyqual/deptree.json
+      pip list --outdated --format=json > .pyqual/outdated.json || true
+      pipdeptree --json > .pyqual/deptree.json || true
 """,
     )
 
@@ -70,88 +71,53 @@ stages:
 
     def _collect_outdated(self, workdir: Path, result: dict[str, float]) -> None:
         """Extract outdated package metrics."""
-        outdated_path = workdir / ".pyqual" / "outdated.json"
-        if not outdated_path.exists():
-            result["deps_outdated_count"] = 0.0
-            result["deps_outdated_major"] = 0.0
+        outdated = records(read_artifact(workdir, "outdated.json"), "packages")
+        if outdated is None:
             return
 
-        try:
-            data = json.loads(outdated_path.read_text())
+        # Count total outdated
+        result["deps_outdated_count"] = float(len(outdated))
 
-            if isinstance(data, list):
-                outdated = data
-            elif isinstance(data, dict):
-                outdated = data.get("packages", [])
-            else:
-                outdated = []
+        # Count major version outdated
+        major_outdated = 0
+        for pkg in outdated:
+            current = pkg.get("version", "0.0.0")
+            latest = pkg.get("latest_version", "0.0.0")
 
-            # Count total outdated
-            result["deps_outdated_count"] = float(len(outdated))
+            try:
+                current_major = int(current.split(".")[0])
+                latest_major = int(latest.split(".")[0])
+                if latest_major > current_major:
+                    major_outdated += 1
+            except (ValueError, IndexError):
+                pass
 
-            # Count major version outdated
-            major_outdated = 0
-            for pkg in outdated:
-                current = pkg.get("version", "0.0.0")
-                latest = pkg.get("latest_version", "0.0.0")
-
-                try:
-                    current_major = int(current.split(".")[0])
-                    latest_major = int(latest.split(".")[0])
-                    if latest_major > current_major:
-                        major_outdated += 1
-                except (ValueError, IndexError):
-                    pass
-
-            result["deps_outdated_major"] = float(major_outdated)
-
-        except (json.JSONDecodeError, TypeError):
-            result["deps_outdated_count"] = 0.0
-            result["deps_outdated_major"] = 0.0
+        result["deps_outdated_major"] = float(major_outdated)
 
     def _collect_deptree(self, workdir: Path, result: dict[str, float]) -> None:
         """Extract dependency tree metrics."""
-        deptree_path = workdir / ".pyqual" / "deptree.json"
-        if not deptree_path.exists():
-            result["deps_direct_count"] = 0.0
-            result["deps_transitive_count"] = 0.0
-            result["deps_total_count"] = 0.0
+        packages = records(read_artifact(workdir, "deptree.json"), "packages")
+        if packages is None:
             return
 
-        try:
-            data = json.loads(deptree_path.read_text())
+        direct = len(
+            [
+                p
+                for p in packages
+                if p.get("required_by") is None or len(p.get("required_by", [])) == 0
+            ]
+        )
 
-            if isinstance(data, list):
-                packages = data
-            elif isinstance(data, dict):
-                packages = data.get("packages", [])
-            else:
-                packages = []
+        # Count transitive (has required_by but not top level)
+        transitive = 0
+        for pkg in packages:
+            req_by = pkg.get("required_by", [])
+            if req_by and len(req_by) > 0:
+                transitive += 1
 
-            direct = len(
-                [
-                    p
-                    for p in packages
-                    if p.get("required_by") is None
-                    or len(p.get("required_by", [])) == 0
-                ]
-            )
-
-            # Count transitive (has required_by but not top level)
-            transitive = 0
-            for pkg in packages:
-                req_by = pkg.get("required_by", [])
-                if req_by and len(req_by) > 0:
-                    transitive += 1
-
-            result["deps_direct_count"] = float(direct)
-            result["deps_transitive_count"] = float(transitive)
-            result["deps_total_count"] = float(len(packages))
-
-        except (json.JSONDecodeError, TypeError):
-            result["deps_direct_count"] = 0.0
-            result["deps_transitive_count"] = 0.0
-            result["deps_total_count"] = 0.0
+        result["deps_direct_count"] = float(direct)
+        result["deps_transitive_count"] = float(transitive)
+        result["deps_total_count"] = float(len(packages))
 
     def _collect_requirements(self, workdir: Path, result: dict[str, float]) -> None:
         """Extract requirements file metrics."""
@@ -160,12 +126,10 @@ stages:
         if req_json_path.exists():
             try:
                 data = json.loads(req_json_path.read_text())
-                result["deps_missing_reqs"] = float(
-                    data.get("missing_from_requirements", 0)
-                )
-                result["deps_pins_incomplete"] = float(data.get("unpinned_packages", 0))
+                result["deps_missing_reqs"] = float(data["missing_from_requirements"])
+                result["deps_pins_incomplete"] = float(data["unpinned_packages"])
                 return
-            except (json.JSONDecodeError, TypeError):
+            except (json.JSONDecodeError, TypeError, KeyError):
                 pass
 
         # Check if requirements.txt exists and parse directly
@@ -187,62 +151,43 @@ stages:
 
                 result["deps_requirements_entries"] = float(len(lines))
                 result["deps_pins_incomplete"] = float(unpinned)
-                result["deps_missing_reqs"] = 0.0  # Cannot determine without pip
-            except Exception:
-                result["deps_requirements_entries"] = 0.0
-                result["deps_pins_incomplete"] = 0.0
-                result["deps_missing_reqs"] = 0.0
+                # deps_missing_reqs cannot be determined without pip.
+            except (OSError, UnicodeDecodeError):
+                return
         else:
             result["deps_requirements_entries"] = 0.0
             result["deps_pins_incomplete"] = 0.0
-            result["deps_missing_reqs"] = 0.0
 
     def _collect_licenses(self, workdir: Path, result: dict[str, float]) -> None:
         """Extract license analysis metrics."""
-        licenses_path = workdir / ".pyqual" / "licenses.json"
-        if not licenses_path.exists():
-            result["deps_licenses_unknown"] = 0.0
-            result["deps_licenses_restrictive"] = 0.0
+        packages = records(read_artifact(workdir, "licenses.json"), "packages")
+        if packages is None:
             return
 
-        try:
-            data = json.loads(licenses_path.read_text())
+        # Count unknown licenses
+        unknown = len(
+            [
+                p
+                for p in packages
+                if not p.get("license") or p.get("license") in ["UNKNOWN", "", None]
+            ]
+        )
 
-            if isinstance(data, list):
-                packages = data
-            elif isinstance(data, dict):
-                packages = data.get("packages", [])
-            else:
-                packages = []
+        # Count restrictive licenses
+        restrictive_keywords = ["GPL", "AGPL", "SSPL", "proprietary", "commercial"]
+        restrictive = len(
+            [
+                p
+                for p in packages
+                if any(
+                    kw in str(p.get("license", "")).upper()
+                    for kw in restrictive_keywords
+                )
+            ]
+        )
 
-            # Count unknown licenses
-            unknown = len(
-                [
-                    p
-                    for p in packages
-                    if not p.get("license") or p.get("license") in ["UNKNOWN", "", None]
-                ]
-            )
-
-            # Count restrictive licenses
-            restrictive_keywords = ["GPL", "AGPL", "SSPL", "proprietary", "commercial"]
-            restrictive = len(
-                [
-                    p
-                    for p in packages
-                    if any(
-                        kw in str(p.get("license", "")).upper()
-                        for kw in restrictive_keywords
-                    )
-                ]
-            )
-
-            result["deps_licenses_unknown"] = float(unknown)
-            result["deps_licenses_restrictive"] = float(restrictive)
-
-        except (json.JSONDecodeError, TypeError):
-            result["deps_licenses_unknown"] = 0.0
-            result["deps_licenses_restrictive"] = 0.0
+        result["deps_licenses_unknown"] = float(unknown)
+        result["deps_licenses_restrictive"] = float(restrictive)
 
     def get_config_example(self) -> str:
         """Return ready-to-use YAML configuration."""

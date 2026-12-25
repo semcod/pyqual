@@ -14,6 +14,8 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from pyqual.artifacts import read_artifact, secret_findings
+
 CONSTANT_3 = 3
 CONSTANT_4 = 4
 CONSTANT_6 = 6
@@ -50,6 +52,15 @@ try:
     _code_health_collector: CodeHealthCollector | None = CodeHealthCollector()
 except ImportError:
     _code_health_collector = None
+
+
+def _pick(metrics: dict[str, float], *names: str, **renamed: str) -> dict[str, float]:
+    """Select plugin metrics, optionally under a legacy name (legacy=plugin name).
+
+    A metric without a value is left out: its gate then fails with "no data".
+    """
+    wanted = {**{name: name for name in names}, **renamed}
+    return {new: metrics[old] for new, old in wanted.items() if old in metrics}
 
 
 def _read_artifact_text(workdir: Path, filenames: list[str]) -> str | None:
@@ -138,11 +149,12 @@ def _from_bandit(workdir: Path) -> dict[str, float]:
     if _security_collector:
         metrics = _security_collector.collect(workdir)
         # Map plugin names to legacy names
-        return {
-            "bandit_high": metrics.get("security_bandit_high", 0.0),
-            "bandit_medium": metrics.get("security_bandit_medium", 0.0),
-            "bandit_low": metrics.get("security_bandit_low", 0.0),
-        }
+        return _pick(
+            metrics,
+            bandit_high="security_bandit_high",
+            bandit_medium="security_bandit_medium",
+            bandit_low="security_bandit_low",
+        )
     # Legacy fallback""
     result: dict[str, float] = {}
     p = workdir / ".pyqual" / "bandit.json"
@@ -163,40 +175,24 @@ def _from_bandit(workdir: Path) -> dict[str, float]:
 
 def _from_secrets(workdir: Path) -> dict[str, float]:
     """Extract secrets metrics from secrets.json."""
-    sec_path = workdir / ".pyqual" / "secrets.json"
-
-    # Only process if secrets.json exists
-    if not sec_path.exists():
+    data = read_artifact(workdir, "secrets.json")
+    found = secret_findings(data)
+    if found is None:
         return {}
-
-    result: dict[str, float] = {}
-    try:
-        data = json.loads(sec_path.read_text())
-        if isinstance(data, list):
-            severities = {
-                "critical": CONSTANT_4,
-                "high": CONSTANT_3,
-                "medium": 2,
-                "low": 1,
-            }
-            max_sev = 0
-            for finding in data:
-                sev = finding.get("severity", "").lower()
-                max_sev = max(max_sev, severities.get(sev, 0))
-            result["secrets_severity"] = float(max_sev)
-            result["secrets_count"] = float(len(data))
-            result["secrets_found"] = result["secrets_count"]
-        elif isinstance(data, dict):
-            # Handle dict format (e.g., detect-secrets output)
-            findings = data.get("results", {})
-            if isinstance(findings, dict):
-                count = sum(len(v) for v in findings.values() if isinstance(v, list))
-                result["secrets_count"] = float(count)
-                result["secrets_found"] = float(count)
-                result["secrets_severity"] = CONSTANT_3  # High severity for secrets
-    except (json.JSONDecodeError, TypeError):
-        pass
-    return result
+    severities = {"critical": CONSTANT_4, "high": CONSTANT_3, "medium": 2, "low": 1}
+    if isinstance(data, dict):
+        # detect-secrets has no severity: every finding counts as high.
+        severity = CONSTANT_3 if found else 0
+    else:
+        severity = max(
+            (severities.get(str(f.get("severity", "")).lower(), 0) for f in found),
+            default=0,
+        )
+    return {
+        "secrets_severity": float(severity),
+        "secrets_count": float(len(found)),
+        "secrets_found": float(len(found)),
+    }
 
 
 def _count_by_severity(items: list, severity: str) -> int:
@@ -208,11 +204,13 @@ def _from_vulnerabilities(workdir: Path) -> dict[str, float]:
     """Extract vulnerability metrics using plugin if available."""
     if _security_collector:
         metrics = _security_collector.collect(workdir)
-        return {
-            "vuln_critical": metrics.get("security_vuln_critical", 0.0),
-            "vuln_high": metrics.get("security_vuln_high", 0.0),
-            "vuln_medium": metrics.get("security_vuln_moderate", 0.0),
-        }
+        return _pick(
+            metrics,
+            vuln_critical="security_vuln_critical",
+            vuln_high="security_vuln_high",
+            vuln_medium="security_vuln_moderate",
+            vuln_count="security_vuln_count",
+        )
     # Legacy fallback
     result: dict[str, float] = {}
     vuln_path = workdir / ".pyqual" / "vulns.json"
@@ -241,16 +239,18 @@ def _from_security(workdir: Path) -> dict[str, float]:
     if _security_collector:
         metrics = _security_collector.collect(workdir)
         # Map plugin metric names to legacy names
-        return {
-            "bandit_high": metrics.get("security_bandit_high", 0.0),
-            "bandit_medium": metrics.get("security_bandit_medium", 0.0),
-            "bandit_low": metrics.get("security_bandit_low", 0.0),
-            "vuln_critical": metrics.get("security_vuln_critical", 0.0),
-            "vuln_high": metrics.get("security_vuln_high", 0.0),
-            "vuln_medium": metrics.get("security_vuln_moderate", 0.0),
-            "secrets_found": metrics.get("security_secrets_found", 0.0),
-            "safety_issues": metrics.get("security_safety_issues", 0.0),
-        }
+        return _pick(
+            metrics,
+            bandit_high="security_bandit_high",
+            bandit_medium="security_bandit_medium",
+            bandit_low="security_bandit_low",
+            vuln_critical="security_vuln_critical",
+            vuln_high="security_vuln_high",
+            vuln_medium="security_vuln_moderate",
+            vuln_count="security_vuln_count",
+            secrets_found="security_secrets_found",
+            safety_issues="security_safety_issues",
+        )
     # Aggregate legacy security metrics
     result: dict[str, float] = {}
     result.update(_from_bandit(workdir))
@@ -287,7 +287,7 @@ def _from_vulture(workdir: Path) -> dict[str, float]:
     """Extract code health metrics using plugin if available."""
     if _code_health_collector:
         metrics = _code_health_collector.collect(workdir)
-        return {"unused_count": metrics.get("unused_count", 0.0)}
+        return _pick(metrics, "unused_count")
     # Legacy fallback""
     result: dict[str, float] = {}
     vul_path = workdir / ".pyqual" / "vulture.json"
@@ -305,7 +305,7 @@ def _from_pyroma(workdir: Path) -> dict[str, float]:
     """Extract packaging quality using plugin if available."""
     if _code_health_collector:
         metrics = _code_health_collector.collect(workdir)
-        return {"pyroma_score": metrics.get("pyroma_score", 0.0)}
+        return _pick(metrics, "pyroma_score")
     # Legacy fallback
     result: dict[str, float] = {}
     pyr_path = workdir / ".pyqual" / "pyroma.json"
@@ -478,7 +478,7 @@ def _from_radon(workdir: Path) -> dict[str, float]:
     """Extract maintainability using plugin if available."""
     if _code_health_collector:
         metrics = _code_health_collector.collect(workdir)
-        return {"maintainability_index": metrics.get("maintainability_index", 0.0)}
+        return _pick(metrics, "maintainability_index")
     result: dict[str, float] = {}
     p = workdir / ".pyqual" / "radon.json"
     if not p.exists():
@@ -498,7 +498,7 @@ def _from_mypy(workdir: Path) -> dict[str, float]:
     """Extract lint metrics using plugin if available."""
     if _lint_collector:
         metrics = _lint_collector.collect(workdir)
-        return {"mypy_errors": metrics.get("mypy_errors", 0.0)}
+        return _pick(metrics, "mypy_errors")
     # Legacy fallback""
     result: dict[str, float] = {}
     p = workdir / ".pyqual" / "mypy.json"
@@ -535,11 +535,7 @@ def _from_ruff(workdir: Path) -> dict[str, float]:
     """Extract lint metrics using plugin if available."""
     if _lint_collector:
         metrics = _lint_collector.collect(workdir)
-        return {
-            "ruff_errors": metrics.get("ruff_errors", 0.0),
-            "ruff_fatal": metrics.get("ruff_fatal", 0.0),
-            "ruff_warnings": metrics.get("ruff_warnings", 0.0),
-        }
+        return _pick(metrics, "ruff_errors", "ruff_fatal", "ruff_warnings")
     # Legacy fallback""
     result: dict[str, float] = {}
     p = workdir / ".pyqual" / "ruff.json"
@@ -587,12 +583,13 @@ def _from_pylint(workdir: Path) -> dict[str, float]:
     """Extract lint metrics using plugin if available."""
     if _lint_collector:
         metrics = _lint_collector.collect(workdir)
-        return {
-            "pylint_errors": metrics.get("pylint_errors", 0.0),
-            "pylint_fatal": metrics.get("pylint_fatal", 0.0),
-            "pylint_warnings": metrics.get("pylint_warnings", 0.0),
-            "pylint_score": metrics.get("pylint_score", 0.0),
-        }
+        return _pick(
+            metrics,
+            "pylint_errors",
+            "pylint_fatal",
+            "pylint_warnings",
+            "pylint_score",
+        )
     # Legacy fallback""
     result: dict[str, float] = {}
     p = workdir / ".pyqual" / "pylint.json"
@@ -622,11 +619,7 @@ def _from_flake8(workdir: Path) -> dict[str, float]:
     """Extract lint metrics using plugin if available."""
     if _lint_collector:
         metrics = _lint_collector.collect(workdir)
-        return {
-            "flake8_violations": metrics.get("flake8_violations", 0.0),
-            "flake8_errors": metrics.get("flake8_errors", 0.0),
-            "flake8_warnings": metrics.get("flake8_warnings", 0.0),
-        }
+        return _pick(metrics, "flake8_violations", "flake8_errors", "flake8_warnings")
     # Legacy fallback""
     result: dict[str, float] = {}
     p = workdir / ".pyqual" / "flake8.json"
@@ -698,11 +691,12 @@ def _from_interrogate(workdir: Path) -> dict[str, float]:
     """Extract docstring metrics using plugin if available."""
     if _code_health_collector:
         metrics = _code_health_collector.collect(workdir)
-        return {
-            "docstring_coverage": metrics.get("docstring_coverage", 0.0),
-            "docstring_total": metrics.get("docstring_total", 0.0),
-            "docstring_missing": metrics.get("docstring_missing", 0.0),
-        }
+        return _pick(
+            metrics,
+            "docstring_coverage",
+            "docstring_total",
+            "docstring_missing",
+        )
     # Legacy fallback""
     result: dict[str, float] = {}
     p = workdir / ".pyqual" / "interrogate.json"

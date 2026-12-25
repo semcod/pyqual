@@ -347,8 +347,6 @@ stages:
             except (json.JSONDecodeError, TypeError):
                 pass
 
-        # No data available
-        result["docstring_coverage"] = 0.0
         return result
 
     def _check_license_type(self, workdir: Path) -> dict[str, float]:

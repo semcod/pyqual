@@ -14,6 +14,14 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from pyqual.artifacts import (
+    count_where,
+    read_artifact,
+    records,
+    secret_findings,
+    vulnerabilities,
+    vulnerability_counts,
+)
 from pyqual.plugins import MetricCollector, PluginMetadata, PluginRegistry
 
 
@@ -31,8 +39,7 @@ class SecurityCollector(MetricCollector):
 metrics:
   security_bandit_high_max: 0        # Bandit HIGH severity issues
   security_bandit_medium_max: 5      # Bandit MEDIUM severity issues
-  security_vuln_high_max: 0          # pip-audit HIGH severity CVEs
-  security_vuln_critical_max: 0        # pip-audit CRITICAL severity CVEs
+  security_vuln_count_max: 0         # pip-audit vulnerabilities (it reports no severity)
   security_secrets_found_max: 0      # detect-secrets findings
   security_safety_issues_max: 0        # safety package vulnerabilities
 
@@ -41,13 +48,13 @@ stages:
     run: bandit -r pyqual -f json -o .pyqual/bandit.json || true
 
   - name: security_audit
-    run: pip-audit --format=json --output=.pyqual/audit.json || echo '[]' > .pyqual/audit.json
+    run: pip-audit --format=json --output=.pyqual/vulns.json || true
 
   - name: security_secrets
-    run: detect-secrets scan --all-files > .pyqual/secrets.json || echo '{"results":{}}' > .pyqual/secrets.json
+    run: detect-secrets scan --all-files > .pyqual/secrets.json
 
   - name: security_safety
-    run: safety check --json > .pyqual/safety.json || echo '[]' > .pyqual/safety.json
+    run: safety check --json > .pyqual/safety.json || true
 """,
     )
 
@@ -71,115 +78,36 @@ stages:
 
     def _collect_bandit(self, workdir: Path, result: dict[str, float]) -> None:
         """Extract bandit security metrics."""
-        bandit_path = workdir / ".pyqual" / "bandit.json"
-        if not bandit_path.exists():
-            result["security_bandit_high"] = 0.0
-            result["security_bandit_medium"] = 0.0
-            result["security_bandit_low"] = 0.0
+        found = records(read_artifact(workdir, "bandit.json"), "results")
+        if found is None:
             return
-
-        try:
-            data = json.loads(bandit_path.read_text())
-            results = data.get("results", [])
-
-            result["security_bandit_high"] = float(
-                len([r for r in results if r.get("issue_severity") == "HIGH"])
+        for level in ("high", "medium", "low"):
+            result[f"security_bandit_{level}"] = count_where(
+                found, "issue_severity", level
             )
-            result["security_bandit_medium"] = float(
-                len([r for r in results if r.get("issue_severity") == "MEDIUM"])
-            )
-            result["security_bandit_low"] = float(
-                len([r for r in results if r.get("issue_severity") == "LOW"])
-            )
-            result["security_bandit_confidence_high"] = float(
-                len([r for r in results if r.get("issue_confidence") == "HIGH"])
-            )
-        except (json.JSONDecodeError, TypeError):
-            result["security_bandit_high"] = 0.0
-            result["security_bandit_medium"] = 0.0
-            result["security_bandit_low"] = 0.0
+        result["security_bandit_confidence_high"] = count_where(
+            found, "issue_confidence", "high"
+        )
 
     def _collect_audit(self, workdir: Path, result: dict[str, float]) -> None:
         """Extract pip-audit vulnerability metrics."""
-        audit_path = workdir / ".pyqual" / "audit.json"
-        if not audit_path.exists():
-            result["security_vuln_critical"] = 0.0
-            result["security_vuln_high"] = 0.0
-            result["security_vuln_moderate"] = 0.0
+        found = vulnerabilities(read_artifact(workdir, "vulns.json", "audit.json"))
+        if found is None:
             return
-
-        try:
-            with audit_path.open("r", encoding="utf-8") as handle:
-                data = json.loads(handle.read(1_048_576))
-            if isinstance(data, dict):
-                vulnerabilities = data.get("vulnerabilities", [])
-            else:
-                vulnerabilities = data if isinstance(data, list) else []
-
-            result["security_vuln_critical"] = float(
-                len([v for v in vulnerabilities if self._get_severity(v) == "CRITICAL"])
-            )
-            result["security_vuln_high"] = float(
-                len([v for v in vulnerabilities if self._get_severity(v) == "HIGH"])
-            )
-            result["security_vuln_moderate"] = float(
-                len(
-                    [
-                        v
-                        for v in vulnerabilities
-                        if self._get_severity(v) in ("MODERATE", "MEDIUM")
-                    ]
-                )
-            )
-        except (json.JSONDecodeError, TypeError):
-            result["security_vuln_critical"] = 0.0
-            result["security_vuln_high"] = 0.0
-            result["security_vuln_moderate"] = 0.0
-
-    def _get_severity(self, vuln: dict[str, Any]) -> str:
-        """Extract severity from vulnerability data."""
-        if isinstance(vuln, dict):
-            severity = vuln.get("severity", vuln.get("fixed_versions", ""))
-            if isinstance(severity, str):
-                return severity.upper()
-        return "UNKNOWN"
+        for name, count in vulnerability_counts(found).items():
+            result[f"security_vuln_{name}"] = count
 
     def _collect_secrets(self, workdir: Path, result: dict[str, float]) -> None:
         """Extract detect-secrets findings."""
-        secrets_path = workdir / ".pyqual" / "secrets.json"
-        if not secrets_path.exists():
-            result["security_secrets_found"] = 0.0
-            return
-
-        try:
-            data = json.loads(secrets_path.read_text())
-            if isinstance(data, dict):
-                findings = data.get("results", {})
-                count = sum(len(v) for v in findings.values() if isinstance(v, list))
-            else:
-                count = len(data) if isinstance(data, list) else 0
-            result["security_secrets_found"] = float(count)
-        except (json.JSONDecodeError, TypeError):
-            result["security_secrets_found"] = 0.0
+        found = secret_findings(read_artifact(workdir, "secrets.json"))
+        if found is not None:
+            result["security_secrets_found"] = float(len(found))
 
     def _collect_safety(self, workdir: Path, result: dict[str, float]) -> None:
         """Extract safety check vulnerabilities."""
-        safety_path = workdir / ".pyqual" / "safety.json"
-        if not safety_path.exists():
-            result["security_safety_issues"] = 0.0
-            return
-
-        try:
-            data = json.loads(safety_path.read_text())
-            if isinstance(data, list):
-                result["security_safety_issues"] = float(len(data))
-            elif isinstance(data, dict):
-                vulnerabilities = data.get("vulnerabilities", [])
-                result["security_safety_issues"] = float(len(vulnerabilities))
-            else:
-                result["security_safety_issues"] = 0.0
-        except (json.JSONDecodeError, TypeError):
-            result["security_safety_issues"] = 0.0
+        found = records(read_artifact(workdir, "safety.json"), "vulnerabilities")
+        if found is not None:
+            result["security_safety_issues"] = float(len(found))
 
     def get_config_example(self) -> str:
         """Return ready-to-use YAML configuration."""
@@ -286,17 +214,30 @@ def run_pip_audit(
             if output_format == "json" and result.stdout:
                 try:
                     data = json.loads(result.stdout)
-                    return {
-                        "success": True,
-                        "vulnerabilities": data
-                        if isinstance(data, list)
-                        else data.get("vulnerabilities", []),
-                        "dependencies_scanned": len(data)
-                        if isinstance(data, list)
-                        else 0,
-                    }
                 except json.JSONDecodeError:
-                    pass
+                    data = None
+                found = vulnerabilities(data)
+                if found is None:
+                    return {
+                        "success": False,
+                        "error": "Failed to parse pip-audit output",
+                        "vulnerabilities": [],
+                    }
+                return {
+                    "success": True,
+                    "vulnerabilities": found,
+                    "dependencies_scanned": len(
+                        records(data, "dependencies", "vulnerabilities") or []
+                    ),
+                }
+
+            if output_format == "json":
+                # Exit code 1 without output is a failed audit, not a clean one.
+                return {
+                    "success": False,
+                    "error": result.stderr or "pip-audit wrote no result",
+                    "vulnerabilities": [],
+                }
 
             return {
                 "success": True,
@@ -369,10 +310,10 @@ def run_detect_secrets(
                 }
             except json.JSONDecodeError:
                 return {
-                    "success": True,
+                    "success": False,
+                    "error": "Failed to parse detect-secrets output",
                     "findings": {},
                     "total_findings": 0,
-                    "baseline_present": False,
                 }
         else:
             return {
@@ -410,15 +351,22 @@ def security_summary(workdir: Path | None = None) -> dict[str, Any]:
 
     total_issues = (
         metrics.get("security_bandit_high", 0)
-        + metrics.get("security_vuln_critical", 0)
-        + metrics.get("security_vuln_high", 0)
+        + metrics.get("security_vuln_count", 0)
         + metrics.get("security_secrets_found", 0)
     )
+
+    tools = {
+        "bandit": "security_bandit_high",
+        "pip-audit": "security_vuln_count",
+        "detect-secrets": "security_secrets_found",
+    }
+    checked = [tool for tool, metric in tools.items() if metric in metrics]
 
     return {
         "success": True,
         "metrics": metrics,
         "total_issues": int(total_issues),
-        "is_secure": total_issues == 0,
-        "tools_checked": ["bandit", "pip-audit", "detect-secrets"],
+        "is_secure": len(checked) == len(tools) and total_issues == 0,
+        "tools_checked": checked,
+        "tools_without_data": [tool for tool in tools if tool not in checked],
     }

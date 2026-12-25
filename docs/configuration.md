@@ -85,6 +85,11 @@ pipeline:
 | `_gt` | > | `lines_gt: 100` → lines > 100 |
 | `_eq` | = | `version_eq: 1.0` → version = 1.0 |
 
+A gate without a value fails and is shown as `no data`: the tool did not run, or pyqual
+could not read its result file. Do not write an empty result yourself when a tool fails
+(`|| echo '[]' > .pyqual/ruff.json`). Linters exit with an error code when they find
+something, so this replaces real findings with none. Use `|| true` instead.
+
 ## Tool Presets
 
 Instead of writing complex shell commands with output redirection, use built-in `tool:` presets:

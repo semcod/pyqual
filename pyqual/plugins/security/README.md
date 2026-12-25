@@ -24,9 +24,10 @@ pip install bandit pip-audit detect-secrets safety
 | `security_bandit_high` | Bandit HIGH severity issues | 0 |
 | `security_bandit_medium` | Bandit MEDIUM severity issues | 5 |
 | `security_bandit_low` | Bandit LOW severity issues | ∞ |
-| `security_vuln_critical` | pip-audit CRITICAL CVEs | 0 |
-| `security_vuln_high` | pip-audit HIGH CVEs | 0 |
-| `security_vuln_moderate` | pip-audit MODERATE CVEs | ∞ |
+| `security_vuln_count` | Vulnerabilities found by pip-audit | 0 |
+| `security_vuln_critical` | CRITICAL CVEs, only with severities (pip-audit has none) | 0 |
+| `security_vuln_high` | HIGH CVEs, only with severities | 0 |
+| `security_vuln_moderate` | MODERATE CVEs, only with severities | ∞ |
 | `security_secrets_found` | detect-secrets findings | 0 |
 | `security_safety_issues` | safety package vulnerabilities | 0 |
 
@@ -38,7 +39,7 @@ pipeline:
 
   metrics:
     security_bandit_high_max: 0
-    security_vuln_critical_max: 0
+    security_vuln_count_max: 0
     security_secrets_found_max: 0
 
   stages:
@@ -48,12 +49,12 @@ pipeline:
       optional: true
 
     - name: pip_audit
-      run: pip-audit --format=json --output=.pyqual/audit.json || echo '[]' > .pyqual/audit.json
+      run: pip-audit --format=json --output=.pyqual/vulns.json || true
       when: always
       optional: true
 
     - name: detect_secrets
-      run: detect-secrets scan --all-files > .pyqual/secrets.json || echo '{"results":{}}' > .pyqual/secrets.json
+      run: detect-secrets scan --all-files > .pyqual/secrets.json
       when: always
       optional: true
 
@@ -85,7 +86,7 @@ print(f"Total issues: {summary['total_issues']}")
 # Use collector for metrics
 collector = SecurityCollector()
 metrics = collector.collect(Path("."))
-print(f"Critical vulns: {metrics['security_vuln_critical']}")
+print(f"Vulnerabilities: {metrics.get('security_vuln_count', 'no data')}")
 ```
 
 ## Tags

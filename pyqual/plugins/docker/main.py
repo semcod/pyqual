@@ -14,6 +14,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from pyqual.artifacts import count_where, read_artifact, records
 from pyqual.plugins import MetricCollector, PluginMetadata, PluginRegistry
 
 
@@ -37,7 +38,7 @@ metrics:
 
 stages:
   - name: docker_lint
-    run: hadolint Dockerfile > .pyqual/hadolint.json 2>&1 || true
+    run: hadolint --format json Dockerfile > .pyqual/hadolint.json || true
 
   - name: docker_scan
     run: trivy image --format json -o .pyqual/trivy.json myapp:latest || true
@@ -64,29 +65,13 @@ stages:
 
     def _collect_trivy(self, workdir: Path, result: dict[str, float]) -> None:
         """Extract trivy vulnerability metrics."""
-        trivy_path = workdir / ".pyqual" / "trivy.json"
-        if not trivy_path.exists():
-            self._set_zero_trivy(result)
+        data = read_artifact(workdir, "trivy.json")
+        found = records(data, "Results")
+        if found is None:
             return
-
-        try:
-            data = json.loads(trivy_path.read_text())
-
-            # Handle different trivy output formats
-            if isinstance(data, list):
-                # Direct results array
-                self._count_trivy_vulns(data, result)
-            elif isinstance(data, dict):
-                results = data.get("Results", [])
-                all_vulns = []
-                for r in results:
-                    vulns = r.get("Vulnerabilities", [])
-                    all_vulns.extend(vulns)
-                self._count_trivy_vulns(all_vulns, result)
-            else:
-                self._set_zero_trivy(result)
-        except (json.JSONDecodeError, TypeError):
-            self._set_zero_trivy(result)
+        if isinstance(data, dict):
+            found = [v for r in found for v in r.get("Vulnerabilities") or []]
+        self._count_trivy_vulns(found, result)
 
     def _count_trivy_vulns(self, vulns: list[dict], result: dict[str, float]) -> None:
         """Count vulnerabilities by severity from trivy output."""
@@ -100,95 +85,39 @@ stages:
         result["docker_vuln_medium"] = float(medium)
         result["docker_vuln_low"] = float(low)
 
-    def _set_zero_trivy(self, result: dict[str, float]) -> None:
-        """Set zero values for trivy metrics."""
-        result["docker_vuln_critical"] = 0.0
-        result["docker_vuln_high"] = 0.0
-        result["docker_vuln_medium"] = 0.0
-        result["docker_vuln_low"] = 0.0
-
     def _collect_hadolint(self, workdir: Path, result: dict[str, float]) -> None:
         """Extract hadolint linting metrics."""
-        hadolint_path = workdir / ".pyqual" / "hadolint.json"
-        if not hadolint_path.exists():
-            result["docker_hadolint_errors"] = 0.0
-            result["docker_hadolint_warnings"] = 0.0
+        data = read_artifact(workdir, "hadolint.json")
+        runs = records(data, "runs")
+        if runs is None:
             return
-
-        try:
-            data = json.loads(hadolint_path.read_text())
-
-            if isinstance(data, list):
-                errors = len([i for i in data if i.get("level") == "error"])
-                warnings = len([i for i in data if i.get("level") == "warning"])
-            elif isinstance(data, dict):
-                # SARIF or other format
-                runs = data.get("runs", [{}])
-                results_list = runs[0].get("results", []) if runs else []
-                errors = len([r for r in results_list if r.get("level") == "error"])
-                warnings = len([r for r in results_list if r.get("level") == "warning"])
-            else:
-                errors = 0
-                warnings = 0
-
-            result["docker_hadolint_errors"] = float(errors)
-            result["docker_hadolint_warnings"] = float(warnings)
-        except (json.JSONDecodeError, TypeError):
-            result["docker_hadolint_errors"] = 0.0
-            result["docker_hadolint_warnings"] = 0.0
+        # hadolint writes its own JSON list or SARIF with results in "runs".
+        found = (
+            [r for run in runs for r in run.get("results") or []]
+            if isinstance(data, dict)
+            else runs
+        )
+        result["docker_hadolint_errors"] = count_where(found, "level", "error")
+        result["docker_hadolint_warnings"] = count_where(found, "level", "warning")
 
     def _collect_grype(self, workdir: Path, result: dict[str, float]) -> None:
         """Extract grype vulnerability metrics (alternative to trivy)."""
-        grype_path = workdir / ".pyqual" / "grype.json"
-        if not grype_path.exists():
-            result["docker_grype_critical"] = 0.0
-            result["docker_grype_high"] = 0.0
+        matches = records(read_artifact(workdir, "grype.json"), "matches")
+        if matches is None:
             return
-
-        try:
-            data = json.loads(grype_path.read_text())
-            matches = data.get("matches", [])
-
-            critical = len(
-                [m for m in matches if self._get_grype_severity(m) == "Critical"]
-            )
-            high = len([m for m in matches if self._get_grype_severity(m) == "High"])
-            medium = len(
-                [m for m in matches if self._get_grype_severity(m) == "Medium"]
-            )
-
-            result["docker_grype_critical"] = float(critical)
-            result["docker_grype_high"] = float(high)
-            result["docker_grype_medium"] = float(medium)
-        except (json.JSONDecodeError, TypeError):
-            result["docker_grype_critical"] = 0.0
-            result["docker_grype_high"] = 0.0
-            result["docker_grype_medium"] = 0.0
-
-    def _get_grype_severity(self, match: dict) -> str:
-        """Extract severity from grype match."""
-        vuln = match.get("vulnerability", {})
-        severity = vuln.get("severity", "Unknown")
-        return severity
+        found = [match.get("vulnerability") or {} for match in matches]
+        for level in ("critical", "high", "medium"):
+            result[f"docker_grype_{level}"] = count_where(found, "severity", level)
 
     def _collect_image_info(self, workdir: Path, result: dict[str, float]) -> None:
         """Collect Docker image size and layer information."""
-        image_info_path = workdir / ".pyqual" / "docker_image.json"
-        if not image_info_path.exists():
-            result["docker_image_size_mb"] = 0.0
-            result["docker_layer_count"] = 0.0
+        data = read_artifact(workdir, "docker_image.json")
+        if not isinstance(data, dict) or not isinstance(data.get("Size"), (int, float)):
             return
-
-        try:
-            data = json.loads(image_info_path.read_text())
-            size_bytes = data.get("Size", 0)
-            result["docker_image_size_mb"] = round(size_bytes / (1024 * 1024), 2)
-            result["docker_layer_count"] = float(
-                len(data.get("RootFS", {}).get("Layers", []))
-            )
-        except (json.JSONDecodeError, TypeError):
-            result["docker_image_size_mb"] = 0.0
-            result["docker_layer_count"] = 0.0
+        result["docker_image_size_mb"] = round(data["Size"] / (1024 * 1024), 2)
+        layers = (data.get("RootFS") or {}).get("Layers")
+        if isinstance(layers, list):
+            result["docker_layer_count"] = float(len(layers))
 
     def get_config_example(self) -> str:
         """Return ready-to-use YAML configuration."""

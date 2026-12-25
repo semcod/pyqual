@@ -36,11 +36,13 @@ jobs:
         # Exit code 1 means that mypy found errors; the gate judges their number.
         # Any other failure stops the job.
         run: |
-          mypy --output=json --ignore-missing-imports pyqual > mypy.jsonl || [ $? -eq 1 ]
-          jq -s . mypy.jsonl > .pyqual/mypy.json
+          if mypy --output=json --ignore-missing-imports pyqual > .pyqual/mypy.json
+          then echo '[]' > .pyqual/mypy.json
+          else [ $? -eq 1 ]
+          fi
       - name: Select the gates that are measured here
-        # pyqual reports 0 for a tool that did not run, and a gate would pass on that.
-        # So ruff, secrets and vulnerabilities are left out instead of shown as passed.
+        # ruff, secrets and vulnerabilities are not measured here; their gates would fail
+        # with "no data".
         run: |
           python - <<'EOF'
           import yaml

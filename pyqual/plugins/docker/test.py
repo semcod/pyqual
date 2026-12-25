@@ -31,9 +31,7 @@ class TestDockerCollector:
         collector = DockerCollector()
         metrics = collector.collect(tmp_path)
 
-        assert metrics["docker_vuln_critical"] == 0.0
-        assert metrics["docker_hadolint_errors"] == 0.0
-        assert metrics["docker_image_size_mb"] == 0.0
+        assert metrics == {}
 
     def test_collect_trivy_results(self, tmp_path: Path):
         """Test parsing trivy JSON output."""

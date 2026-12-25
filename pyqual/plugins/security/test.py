@@ -34,13 +34,11 @@ class TestSecurityCollector:
         assert "security" in collector.metadata.tags
 
     def test_collect_empty_workdir(self, tmp_path: Path):
-        """Test collecting from empty workdir returns zeros."""
+        """Test collecting from empty workdir returns no invented zeros."""
         collector = SecurityCollector()
         metrics = collector.collect(tmp_path)
 
-        assert metrics["security_bandit_high"] == 0.0
-        assert metrics["security_vuln_critical"] == 0.0
-        assert metrics["security_secrets_found"] == 0.0
+        assert metrics == {}
 
     def test_collect_bandit_results(self, tmp_path: Path):
         """Test parsing bandit JSON output."""
@@ -184,13 +182,14 @@ class TestSecuritySummary:
     """Test security summary aggregation."""
 
     def test_security_summary_empty(self, tmp_path: Path):
-        """Test summary with no security issues."""
+        """Test summary when no scanner delivered a result."""
         summary = security_summary(tmp_path)
 
         assert summary["success"] is True
-        assert summary["is_secure"] is True
+        assert summary["is_secure"] is False
         assert summary["total_issues"] == 0
-        assert "bandit" in summary["tools_checked"]
+        assert summary["tools_checked"] == []
+        assert "bandit" in summary["tools_without_data"]
 
     def test_security_summary_with_issues(self, tmp_path: Path):
         """Test summary with security issues detected."""
