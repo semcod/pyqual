@@ -215,7 +215,7 @@ See [examples/custom_plugins/](../examples/custom_plugins/) for a complete worki
 
 The LLM convenience wrapper now lives upstream in `llx.llm`.
 `pyqual.llm` re-exports it for backward compatibility (with a local fallback
-on Python 3.9 or when `llx` is not installed).
+when `llx` is not installed).
 
 ```python
 # Preferred — use llx directly (Python >= 3.10)

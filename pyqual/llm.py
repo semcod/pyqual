@@ -1,8 +1,8 @@
 """LLM integration — compatibility shim.
 
-When ``llx`` is installed (Python ≥ 3.10), all symbols are re-exported from
+When ``llx`` is installed, all symbols are re-exported from
 ``llx.llm``.  Otherwise a local fallback using liteLLM + python-dotenv is
-provided so that pyqual keeps working on Python 3.9 or without ``llx``.
+provided so that pyqual keeps working without ``llx``.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ try:
         get_llm,
         get_llm_model,
     )
-except Exception:  # pragma: no cover — llx is optional on Python 3.9
+except Exception:  # pragma: no cover — llx is optional
     # ---- local fallback ------------------------------------------------
     import os
     from dataclasses import dataclass

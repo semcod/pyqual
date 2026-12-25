@@ -1,0 +1,22 @@
+{
+  "ticket": "ticket-077",
+  "summary": "Require Python 3.10",
+  "allowedPaths": [
+    "pyproject.toml",
+    "uv.lock",
+    "pyqual/llm.py",
+    "docs/**",
+    "examples/github-actions/pyqual-enhanced.yml",
+    "README.md",
+    "CHANGELOG.md",
+    "SUMD.md",
+    "SUMR.md",
+    ".gitlab-ci.yml",
+    "project/ticket-077/**"
+  ],
+  "forbiddenPaths": [
+    ".env"
+  ],
+  "authorization": "SESSION_EXECUTION_AUTHORIZATION",
+  "outcome": "pip no longer installs pyqual on a Python version on which it cannot start."
+}

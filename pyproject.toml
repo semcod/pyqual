@@ -8,7 +8,7 @@ version = "0.1.152"
 description = "Declarative quality gate loops for AI-assisted development"
 readme = "README.md"
 license = {text = "Apache-2.0"}
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 authors = [{name = "Tom Sapletta", email = "tom@sapletta.com"}]
 keywords = ["AI", "CI/CD", "quality-gates", "LLM", "pipeline", "devtools"]
 classifiers = [
@@ -47,9 +47,8 @@ pyqual = ["default_tools.json"]
 "*" = ["*.bak"]
 
 [tool.uv]
-# llx needs Python 3.10 and has no PyPy wheels for Windows, so the lock covers CPython 3.10+.
-# This does not change which versions the package itself supports.
-environments = ["python_version >= '3.10' and platform_python_implementation == 'CPython'"]
+# llx has no PyPy wheels for Windows, so the lock covers CPython only.
+environments = ["platform_python_implementation == 'CPython'"]
 
 [tool.costs]
 model = "openrouter/deep/deep-v4-pro"
@@ -58,7 +57,7 @@ all_commits = true
 [tool.tox]
 legacy_tox_ini = """
 [tox]
-envlist = py39,py310,py311,py312
+envlist = py310,py311,py312,py313
 isolated_build = true
 
 [testenv]

@@ -34,7 +34,7 @@ This guide explains how to integrate Pyqual into your CI/CD pipelines and set up
    - `DASHBOARD_REPO`: Repository for dashboard data (optional)
 
 3. The workflow will:
-   - Test against Python 3.9-3.12
+   - Test against Python 3.10-3.13
    - Run quality gates
    - Generate summary reports
    - Upload artifacts
@@ -66,7 +66,7 @@ This guide explains how to integrate Pyqual into your CI/CD pipelines and set up
 ### Prerequisites
 
 - Node.js 18+ and npm
-- (Optional) Python 3.9+ for API server
+- (Optional) Python 3.10+ for API server
 
 ### Installation
 
