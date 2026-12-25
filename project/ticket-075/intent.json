@@ -1,0 +1,23 @@
+{
+  "ticket": "ticket-075",
+  "summary": "Make the pyqual workflows checks without side effects",
+  "allowedPaths": [
+    ".github/workflows/pyqual.yml",
+    ".github/workflows/pyqual-ci.yml",
+    ".github/workflows/pyqual-enhanced.yml",
+    "examples/github-actions/pyqual-enhanced.yml",
+    "docs/ci-dashboard-integration.md",
+    "dashboard/README.md",
+    "project/ticket-075/**"
+  ],
+  "forbiddenPaths": [
+    ".env",
+    "pyqual/**",
+    "tests/**",
+    "pyproject.toml",
+    "uv.lock",
+    "pyqual.yaml"
+  ],
+  "authorization": "SESSION_EXECUTION_AUTHORIZATION",
+  "outcome": "The GitHub workflows test the code and check the measured gates; they cannot change the repository or spend money."
+}
