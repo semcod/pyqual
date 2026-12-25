@@ -32,7 +32,7 @@ A serverless dashboard for visualizing pyqual quality metrics across multiple re
 ### Production (Serverless)
 
 1. **Configure CI to upload artifacts**:
-   - GitHub Actions: Use the provided `.github/workflows/pyqual-enhanced.yml`
+   - GitHub Actions: Use the provided `examples/github-actions/pyqual-enhanced.yml`
    - GitLab CI: Use the provided `.gitlab-ci.yml`
 
 2. **Deploy to GitHub Pages**:

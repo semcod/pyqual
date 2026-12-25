@@ -1,34 +1,57 @@
 name: pyqual quality gates
-on: [push, pull_request]
+# Only checks the code. `pyqual run` is not used here on purpose: it executes every
+# stage of pyqual.yaml, which also repairs code with a paid model, pushes, releases
+# to PyPI and merges.
+on:
+  push:
+  pull_request:
+  workflow_call:
+    inputs:
+      python-version:
+        type: string
+        default: "3.11"
+
+permissions:
+  contents: read
 
 jobs:
-  quality-loop:
+  gates:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
-      with: {fetch-depth: 0}
-
-    - uses: actions/setup-python@v5
-      with: {python-version: "3.11"}
-
-    - uses: actions/setup-node@v4
-      with: {node-version: "20"}
-
-    - name: Install pyqual + tools
-      run: |
-        pip install -e .
-        npm install -g @anthropic-ai/claude-code || true
-
-    - name: Run quality gate loop
-      run: pyqual run --config pyqual.yaml
-      env:
-        LLM_MODEL: ${{ secrets.LLM_MODEL || 'openrouter/qwen/qwen3-coder-next' }}
-        ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-
-    - name: Upload metrics
-      if: always()
-      uses: actions/upload-artifact@v4
-      with:
-        name: pyqual-metrics
-        path: .pyqual/
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.python-version || '3.11' }}
+      - name: Install pyqual and the locked test tools
+        run: |
+          python -m pip install uv
+          uv sync --locked --extra dev --extra mcp --python "$(command -v python)"
+          uv pip install mypy==2.5.0
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - name: Run the tests with coverage
+        run: python -m pytest tests -q --cov=pyqual --cov-branch --cov-report=json:.pyqual/coverage.json
+      - name: Count type errors
+        # Exit code 1 means that mypy found errors; the gate judges their number.
+        # Any other failure stops the job.
+        run: |
+          mypy --output=json --ignore-missing-imports pyqual > mypy.jsonl || [ $? -eq 1 ]
+          jq -s . mypy.jsonl > .pyqual/mypy.json
+      - name: Select the gates that are measured here
+        # pyqual reports 0 for a tool that did not run, and a gate would pass on that.
+        # So ruff, secrets and vulnerabilities are left out instead of shown as passed.
+        run: |
+          python - <<'EOF'
+          import yaml
+          MEASURED = ("cc_max", "critical_max", "vallm_pass_min", "coverage_min",
+                      "coverage_branch_min", "mypy_errors_max")
+          with open("pyqual.yaml", encoding="utf-8") as source:
+              config = yaml.safe_load(source)
+          metrics = config["pipeline"]["metrics"]
+          config["pipeline"]["metrics"] = {name: metrics[name] for name in MEASURED}
+          with open(".pyqual/ci.yaml", "w", encoding="utf-8") as target:
+              yaml.safe_dump(config, target)
+          EOF
+      - name: Check the gates
+        run: pyqual gates --config .pyqual/ci.yaml --workdir .

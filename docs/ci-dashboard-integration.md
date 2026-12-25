@@ -19,7 +19,7 @@ This guide explains how to integrate Pyqual into your CI/CD pipelines and set up
 
 1. Copy the enhanced workflow file to your repository:
    ```bash
-   cp .github/workflows/pyqual-enhanced.yml .github/workflows/pyqual.yml
+   cp examples/github-actions/pyqual-enhanced.yml .github/workflows/pyqual.yml
    ```
 
 2. Configure repository secrets:
