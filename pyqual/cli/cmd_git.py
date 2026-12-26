@@ -25,6 +25,30 @@ def _print_file_list(files: list[str], label: str, color: str, prefix: str) -> N
         console.print(f"  ... and {len(files) - 10} more")
 
 
+def _print_severity_group(
+    secrets: list[dict], label: str, color: str, target_console
+) -> None:
+    """Print secret findings matching a severity level with truncation."""
+    findings = [s for s in secrets if s.get("severity") == label]
+    if not findings:
+        return
+    target_console.print(f"\n[{color}]{label} ({len(findings)}):[/{color}]")
+    for finding in findings[:10]:
+        file = finding.get("file", "unknown")
+        line = finding.get("line", 0)
+        type_ = finding.get("type", "unknown")
+        provider = finding.get("provider", "Unknown")
+        raw = finding.get("raw", "")[:30]
+        scanner = finding.get("scanner", "builtin")
+        target_console.print(
+            f"  [{color}]• {file}:{line} - {type_} ({provider}) via {scanner}[/{color}]"
+        )
+        if raw:
+            target_console.print(f"    [dim]{raw}[/dim]")
+    if len(findings) > 10:
+        target_console.print(f"  [dim]... and {len(findings) - 10} more[/dim]")
+
+
 @git_app.command("status")
 def git_status_cmd(
     workdir: Path = typer.Option(
@@ -35,7 +59,7 @@ def git_status_cmd(
     ),
 ) -> None:
     """Show git repository status."""
-    from pyqual.git_plugin import git_status
+    from pyqual.plugins.git.main import git_status
 
     result = git_status(cwd=workdir)
 
@@ -74,7 +98,7 @@ def git_add_cmd(
     workdir: Path = typer.Option(Path("."), "--workdir", "-w"),
 ) -> None:
     """Stage files for commit."""
-    from pyqual.git_plugin import git_add
+    from pyqual.plugins.git.main import git_add
 
     result = git_add(paths=paths, cwd=workdir)
 
@@ -114,7 +138,7 @@ def git_scan_cmd(
     2. gitleaks (if available) - fast regex-based
     3. Built-in patterns - fallback for common secrets
     """
-    from pyqual.git_plugin import scan_for_secrets
+    from pyqual.plugins.git.main import scan_for_secrets
 
     console.print("[dim]Scanning for secrets...[/dim]")
 
@@ -189,7 +213,7 @@ def git_commit_cmd(
     ),
 ) -> None:
     """Create a git commit."""
-    from pyqual.git_plugin import git_commit
+    from pyqual.plugins.git.main import git_commit
 
     result = git_commit(
         message=message,
@@ -250,7 +274,7 @@ def git_push_cmd(
     ),
 ) -> None:
     """Push commits to remote with push protection detection."""
-    from pyqual.git_plugin import git_push
+    from pyqual.plugins.git.main import git_push
 
     # Pre-flight check
     if dry_run or scan_secrets:
@@ -279,7 +303,7 @@ def _run_preflight_checks(
     json_output: bool,
 ) -> None:
     """Run pre-flight push checks and handle output."""
-    from pyqual.git_plugin import preflight_push_check
+    from pyqual.plugins.git.main import preflight_push_check
 
     console.print("[dim]Running pre-flight checks...[/dim]")
     preflight = preflight_push_check(
