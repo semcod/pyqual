@@ -94,14 +94,31 @@ def create_default_config(
     Returns:
         Path to created config file
     """
-    from pyqual.profiles import get_profile
+    from pyqual.profiles import get_profile, list_profiles
 
     target = Path(workdir) / path
     if target.exists():
         raise FileExistsError(f"Config already exists: {target}")
 
     if profile:
-        content = get_profile(profile)
+        prof = get_profile(profile)
+        if prof is None:
+            raise ValueError(
+                f"Unknown profile '{profile}'. Available: {', '.join(list_profiles())}"
+            )
+        metrics_preview = ", ".join(f"{k}={v}" for k, v in prof.metrics.items())
+        content = f"""\
+pipeline:
+  profile: {profile}
+
+  # Override metrics (profile defaults: {metrics_preview}):
+  # metrics:
+  #   coverage_min: 55
+
+  # Environment (optional)
+  env:
+    LLM_MODEL: openrouter/qwen/qwen3-coder-next
+"""
     else:
         content = """pipeline:
   name: quality-pipeline
