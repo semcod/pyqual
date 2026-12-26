@@ -67,10 +67,10 @@ def tickets_sync(
                     console.print("[dim]Dry run — no changes made.[/dim]")
         except FileNotFoundError as e:
             console.print(f"[red]{e}[/red]")
-            raise typer.Exit(1)
+            raise typer.Exit(1) from None
         except RuntimeError as exc:
             console.print(f"[red]{exc}[/red]")
-            raise typer.Exit(1)
+            raise typer.Exit(1) from None
     else:
         console.print(
             "[yellow]Use --from-gates to sync based on gate failures, or use:[/yellow]"
@@ -100,7 +100,7 @@ def tickets_todo(
         sync_todo_tickets(workdir=workdir, dry_run=dry_run, direction=direction)
     except RuntimeError as exc:
         console.print(f"[red]{exc}[/red]")
-        raise typer.Exit(1)
+        raise typer.Exit(1) from None
 
 
 @tickets_app.command("github")
@@ -123,7 +123,7 @@ def tickets_github(
         sync_github_tickets(workdir=workdir, dry_run=dry_run, direction=direction)
     except RuntimeError as exc:
         console.print(f"[red]{exc}[/red]")
-        raise typer.Exit(1)
+        raise typer.Exit(1) from None
 
 
 @tickets_app.command("all")
@@ -146,7 +146,7 @@ def tickets_all(
         sync_all_tickets(workdir=workdir, dry_run=dry_run, direction=direction)
     except RuntimeError as exc:
         console.print(f"[red]{exc}[/red]")
-        raise typer.Exit(1)
+        raise typer.Exit(1) from None
 
 
 @tickets_app.command("fetch")

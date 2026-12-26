@@ -229,7 +229,7 @@ Rules:
         response = llm.complete(prompt, temperature=0.1, max_tokens=1500)
     except Exception as exc:
         console.print(f"[red]LLM error: {exc}[/red]")
-        raise typer.Exit(1)
+        raise typer.Exit(1) from None
 
     new_yaml = response.content.strip()
     if new_yaml.startswith("```"):
