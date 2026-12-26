@@ -92,7 +92,7 @@ from pyqual.yaml_fixer import (
     fix_yaml_file,
 )
 
-__version__ = "0.1.152"
+__version__ = "0.2.0"
 
 __all__ = [
     # Public API module

@@ -1,0 +1,18 @@
+{
+  "ticket": "ticket-078",
+  "summary": "Release 0.2.0",
+  "allowedPaths": [
+    "pyproject.toml",
+    "uv.lock",
+    "VERSION",
+    "pyqual/__init__.py",
+    "README.md",
+    "CHANGELOG.md",
+    "project/ticket-078/**"
+  ],
+  "forbiddenPaths": [
+    ".env"
+  ],
+  "authorization": "SESSION_EXECUTION_AUTHORIZATION",
+  "outcome": "PyPI has a pyqual version whose gates fail when a tool delivered no result."
+}
