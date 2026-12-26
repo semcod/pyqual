@@ -62,7 +62,7 @@ def tune_thresholds_cmd(
         console.print(
             f"[yellow]⚠️  Config not found: {config_path}. Run 'pyqual init'.[/yellow]"
         )
-        raise typer.Exit(1)
+        raise typer.Exit(1) from None
 
     # Load latest metrics from database
     latest_metrics = _load_latest_metrics_for_tune()

@@ -257,7 +257,7 @@ def _create_tickets_if_needed(
                 )
     except RuntimeError as exc:
         console.print(f"[red]{exc}[/red]")
-        raise typer.Exit(1)
+        raise typer.Exit(1) from None
 
 
 def _rebuild_iterations_from_result(

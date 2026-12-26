@@ -79,8 +79,8 @@ def build_dashboard_table(
 ) -> "rich.table.Table":  # type: ignore[name-defined]
     try:
         from rich.table import Table
-    except ImportError:  # pragma: no cover
-        raise ImportError("rich is required for build_dashboard_table")
+    except ImportError as exc:  # pragma: no cover
+        raise ImportError("rich is required for build_dashboard_table") from exc
 
     table = Table(
         title=_make_summary_title(states), show_header=True, header_style="bold"

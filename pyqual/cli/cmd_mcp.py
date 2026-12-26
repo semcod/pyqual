@@ -67,7 +67,7 @@ def _run_mcp_workflow(
         result = asyncio.run(runner(**workflow_kwargs))
     except RuntimeError as exc:
         console.print(f"[red]{exc}[/red]")
-        raise typer.Exit(1)
+        raise typer.Exit(1) from None
 
     if json_output:
         console.print(json.dumps(result.to_dict(), indent=2, ensure_ascii=False))
@@ -230,4 +230,4 @@ def mcp_service(
         run_llx_mcp_service(host=host, port=port)
     except RuntimeError as exc:
         console.print(f"[red]{exc}[/red]")
-        raise typer.Exit(1)
+        raise typer.Exit(1) from None
