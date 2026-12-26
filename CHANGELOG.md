@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [0.2.0] - 2026-12-26
 
 - Require Python 3.10. pyqual already failed to start on Python 3.9, although the package
   allowed it.
