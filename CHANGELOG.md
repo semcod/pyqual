@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Require Python 3.10. pyqual already failed to start on Python 3.9, although the package
+  allowed it.
 - **Gates can turn red after this update.** A gate whose tool did not run, or whose result
   cannot be read, is now `no data` and fails. Until now ruff, mypy, bandit, pip-audit,
   detect-secrets, safety, vulture, docker, dependency and link checks counted as 0

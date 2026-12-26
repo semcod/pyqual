@@ -19,7 +19,7 @@ SUMD - Structured Unified Markdown Descriptor for AI-aware project refactorizati
 
 - **name**: `pyqual`
 - **version**: `0.1.145`
-- **python_requires**: `>=3.9`
+- **python_requires**: `>=3.10`
 - **license**: Apache-2.0
 - **ai_model**: `openrouter/x-ai/grok-code-fast-1`
 - **ecosystem**: SUMD + DOQL + testql + taskfile
@@ -292,7 +292,7 @@ deploy {
 environment[name="local"] {
   runtime: docker-compose;
   env_file: .env;
-  python_version: >=3.9;
+  python_version: >=3.10;
 }
 ```
 
